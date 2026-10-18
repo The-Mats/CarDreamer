@@ -37,6 +37,10 @@ EVAL_SCRIPT="dreamerv3/eval.py"
 COMMON_PARAMS="--env.world.carla_port $CARLA_PORT --dreamerv3.jax.policy_devices 0 --dreamerv3.run.from_checkpoint $CHECKPOINT_PATH"
 ADDITIONAL_PARAMS="${@:4}"  # Capture all additional parameters passed to the script
 EVAL_COMMAND="env CUDA_VISIBLE_DEVICES=$GPU_DEVICE python -u $EVAL_SCRIPT $COMMON_PARAMS $ADDITIONAL_PARAMS"
+# Eval writes its exit status here, so a normal finish (status 0, after
+# dreamerv3.run.steps worth of episodes) is not mistaken for a crash and
+# relaunched - which would overwrite the results in logdir.
+STATUS_FILE=".eval_exit_${CARLA_PORT}"
 
 # Clear log file before starting
 > $LOG_FILE
@@ -67,9 +71,17 @@ launch_carla() {
 # Function to start the eval script
 start_eval() {
     launch_carla
-    # Start the eval script
-    $EVAL_COMMAND >> $LOG_FILE 2>&1 &
+    # Start the eval script, recording its exit status when it stops
+    rm -f "$STATUS_FILE"
+    ( $EVAL_COMMAND >> $LOG_FILE 2>&1; echo $? > "$STATUS_FILE" ) &
     EVAL_PID=$!
+    # Give python a moment to appear, so the watchdog below does not mistake
+    # process startup for an immediate crash.
+    for _ in $(seq 1 30); do
+        pgrep -f "$EVAL_SCRIPT" > /dev/null && break
+        [ -f "$STATUS_FILE" ] && break
+        sleep 1
+    done
     # Log the information about the log file
     log_with_timestamp "Eval session started successfully. Logs are being written to: $LOG_FILE"
     echo -e "\033[1;32mEval session started successfully. Logs are being written to: $LOG_FILE\033[0m"
@@ -80,14 +92,23 @@ cleanup() {
     log_with_timestamp "Cleaning up and exiting..."
     # Kill CARLA process
     fuser -k ${CARLA_PORT}/tcp
-    # Kill the specific eval process using its PID
+    # Kill eval: $EVAL_PID is the subshell that records the exit status, so
+    # python is its child and has to be signalled too - otherwise it is
+    # orphaned and keeps holding open files (on NFS that blocks deleting logdir).
+    pkill -TERM -P $EVAL_PID >/dev/null 2>&1
     kill -TERM $EVAL_PID >/dev/null 2>&1
     wait $EVAL_PID >/dev/null 2>&1
+    # Force anything of ours that ignored SIGTERM. Scoped to this run's own
+    # children on purpose: a pattern match on the script name would also kill
+    # parallel evals on other GPUs.
+    sleep 2
+    pkill -KILL -P $EVAL_PID >/dev/null 2>&1
+    kill -KILL $EVAL_PID >/dev/null 2>&1
     exit
 }
 
 # Trap EXIT signal to call the cleanup function
-trap cleanup SIGINT
+trap cleanup SIGINT SIGTERM
 
 # Initial start
 log_with_timestamp "Starting eval on port $CARLA_PORT..."
@@ -97,6 +118,13 @@ start_eval
 while true; do
     # Check if the eval script is still running
     if ! pgrep -f "$EVAL_SCRIPT" > /dev/null; then
+        # Exit status 0 means eval finished on its own; stop instead of
+        # relaunching, which would overwrite the results just produced.
+        if [ "$(cat "$STATUS_FILE" 2>/dev/null)" = "0" ]; then
+            log_with_timestamp "Eval finished normally on port $CARLA_PORT. Exiting."
+            echo -e "\033[1;32mEval finished normally. Results in logdir, logs: $LOG_FILE\033[0m"
+            cleanup
+        fi
         log_with_timestamp "Eval script crashed on port $CARLA_PORT. Restarting..."
         start_eval
     fi
