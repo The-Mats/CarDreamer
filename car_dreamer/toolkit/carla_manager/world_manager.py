@@ -68,6 +68,7 @@ class WorldManager:
         self._on_step = None
         self.actor_dict = {}
         self._time_step = 0
+        self.frame = None  # id of the last simulation frame ticked
 
         self._ego_planner = None
 
@@ -111,9 +112,13 @@ class WorldManager:
 
     def step(self) -> None:
         self._time_step += 1
-        self._world.tick()
+        self.frame = self._world.tick()
         if self._on_step is not None:
             self._on_step()
+
+    def tick(self) -> None:
+        """Advance one frame without a task step, e.g. so new sensors deliver."""
+        self.frame = self._world.tick()
 
     def get_blueprint_library(self, pattern_filter: str, attribute_filter: Dict[str, str] = None) -> carla.BlueprintLibrary:
         """

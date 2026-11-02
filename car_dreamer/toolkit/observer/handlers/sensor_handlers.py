@@ -1,3 +1,4 @@
+import threading
 from abc import abstractmethod
 from typing import Dict, Tuple
 
@@ -12,21 +13,44 @@ from .base_handler import BaseHandler
 class SensorHandler(BaseHandler):
     """
     Base handler for sensor data endpoints.
+
+    Streaming sensors (camera, LiDAR) deliver every frame on a CARLA callback
+    thread, possibly after ``world.tick()`` returns; their observation waits
+    for the current frame's data, so it is never one frame old.
     """
+
+    _streaming = True
+    _wait_timeout = 1.0  # seconds
 
     def __init__(self, world: WorldManager, config):
         super().__init__(world, config)
         blueprint = self._world.get_blueprint(config.blueprint)
-        if "transform" in config:
-            self._transform = carla.Transform(carla.Location(**config.transform))
-        else:
-            self._transform = carla.Transform()
+        location = carla.Location(**config.transform) if "transform" in config else carla.Location()
+        # Optional pitch / yaw / roll in degrees; yaw 90 faces right, 180 back.
+        rotation = carla.Rotation(**config.rotation) if "rotation" in config else carla.Rotation()
+        self._transform = carla.Transform(location, rotation)
         if "attributes" in config:
             for attr_name, attr_value in config.attributes.items():
                 blueprint.set_attribute(attr_name, str(attr_value))
         self._blueprint = blueprint
         self._sensor = None
         self._data = None
+        self._data_frame = -1
+        self._arrived = threading.Condition()
+
+    def _on_data(self, data) -> None:
+        self._update_data(data)
+        with self._arrived:
+            self._data_frame = data.frame
+            self._arrived.notify_all()
+
+    def _wait_for_current_frame(self) -> None:
+        frame = self._world.frame
+        if not self._streaming or frame is None:
+            return
+        with self._arrived:
+            if not self._arrived.wait_for(lambda: self._data_frame >= frame, self._wait_timeout):
+                print(f"[CARLA] {self._config.key}: no data for frame {frame}, using frame {self._data_frame}")
 
     @property
     def _default_obs_type(self) -> np.dtype:
@@ -51,12 +75,14 @@ class SensorHandler(BaseHandler):
         return {self._config.key: self._get_observation_space()}
 
     def get_observation(self, env_state: Dict) -> Tuple[Dict, Dict]:
+        self._wait_for_current_frame()
         obs = {self._config.key: (self._data if self._data is not None else self._default_obs)}
         info = {}
         return obs, info
 
     def destroy(self) -> None:
         self._data = None
+        self._data_frame = -1
         if self._sensor is not None:
             # stop() before destroy(): a sensor destroyed while still listening
             # keeps delivering into a stale actor map, which throws
@@ -67,7 +93,7 @@ class SensorHandler(BaseHandler):
 
     def reset(self, ego: carla.Actor) -> None:
         self._sensor = self._world.spawn_unmanaged_actor(self._transform, self._blueprint, attach_to=ego)
-        self._sensor.listen(self._update_data)
+        self._sensor.listen(self._on_data)
 
 
 class CameraHandler(SensorHandler):
@@ -97,6 +123,7 @@ class LidarHandler(SensorHandler):
         return spaces.Box(low=0, high=255, shape=self._config.shape, dtype=np.uint8)
 
     def get_observation(self, env_state: Dict) -> Tuple[Dict]:
+        self._wait_for_current_frame()
         if self._data is None:
             return {self._config.key: self._default_obs}, {}
 
@@ -131,6 +158,7 @@ class LidarHandler(SensorHandler):
 
 
 class CollisionHandler(SensorHandler):
+    _streaming = False  # delivers only on impact
     def _get_observation_space(self) -> spaces.Space:
         return spaces.Box(low=0, high=np.inf, shape=self._config.shape, dtype=np.float32)
 

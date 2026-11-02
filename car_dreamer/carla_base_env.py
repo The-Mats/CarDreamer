@@ -95,6 +95,8 @@ class CarlaBaseEnv(gym.Env):
         self._observer.destroy()
         self._world.reset()
         self._observer.reset(self.get_ego_vehicle())
+        # Sensors deliver on the next frame; without it the first camera image is empty.
+        self._world.tick()
 
         self._time_step = 0
 
