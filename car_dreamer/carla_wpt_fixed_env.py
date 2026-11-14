@@ -20,6 +20,7 @@ class CarlaWptFixedEnv(CarlaWptEnv):
     * ``flow_spawn_point``: The spawn point of the car flow in ``[x, y, z, yaw]``
     * ``min_flow_dist``: Minimum distance between two cars in the flow, if ``None``, no cars will be spawned
     * ``max_flow_dist``: Maximum distance between two cars in the flow
+    * ``flow_route``: Optional junction choices for flow cars, e.g. ``[Straight]``; default random
 
     """
 
@@ -36,10 +37,12 @@ class CarlaWptFixedEnv(CarlaWptEnv):
         )
         self.waypoints, self.planner_stats = self.ego_planner.run_step()
         self.num_completed = self.planner_stats["num_completed"]
+        self._start_route_progress()
+        self._start_flow(self._config.flow_spawn_point)
 
-        # Initialize car flow
+    def _start_flow(self, flow_spawn_point) -> None:
         self.actor_flow = deque()
-        flow_spawn_point = self._config.flow_spawn_point
+        self.flow_spawn_point = flow_spawn_point
         self.flow_transform = carla.Transform(
             carla.Location(*flow_spawn_point[:3]),
             carla.Rotation(yaw=flow_spawn_point[3]),
@@ -54,7 +57,7 @@ class CarlaWptFixedEnv(CarlaWptEnv):
             if len(self.actor_flow) == 0:
                 spawn = True
             else:
-                spawn_location = np.array(self._config.flow_spawn_point[:2])
+                spawn_location = np.array(self.flow_spawn_point[:2])
                 nearest_car_location = np.array(get_vehicle_pos(self.actor_flow[-1]))
                 flow_dist = np.random.uniform(self._config.min_flow_dist, self._config.max_flow_dist)
                 if get_location_distance(spawn_location, nearest_car_location) >= flow_dist:
@@ -62,4 +65,6 @@ class CarlaWptFixedEnv(CarlaWptEnv):
         if spawn:
             vehicle = self._world.try_spawn_aggresive_actor(self.flow_transform)
             if vehicle is not None:
+                if "flow_route" in self._config:
+                    self._world.set_route(vehicle, self._config.flow_route)
                 self.actor_flow.append(vehicle)

@@ -31,6 +31,7 @@ class CarlaStopSignEnv(CarlaWptFixedEnv):
         )
         self.waypoints, self.planner_stats = self.ego_planner.run_step()
         self.num_completed = self.planner_stats["num_completed"]
+        self._start_route_progress()
         self._stop_time = 0
         self._entered = 0  # 0 default, 1 enter, 2 leave
         self._stop_sign_state = {}

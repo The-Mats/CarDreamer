@@ -32,6 +32,7 @@ class CarlaFourLaneEnv(CarlaWptEnv):
         self.ego_planner = FixedPathPlanner(vehicle=self.ego, vehicle_path=self.ego_path)
         self.waypoints, self.planner_stats = self.ego_planner.run_step()
         self.num_completed = self.planner_stats["num_completed"]
+        self._start_route_progress()
 
     def generate_vehicle_path(self, start_point, end_y, min_lane_keeping=15, max_lane_keeping=30):
         lane_start_points = self._config.lane_start_points

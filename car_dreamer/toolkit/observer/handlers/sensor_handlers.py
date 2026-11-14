@@ -159,6 +159,11 @@ class LidarHandler(SensorHandler):
 
 class CollisionHandler(SensorHandler):
     _streaming = False  # delivers only on impact
+
+    def __init__(self, world: WorldManager, config):
+        super().__init__(world, config)
+        self._other = ""  # type_id of the actor hit
+
     def _get_observation_space(self) -> spaces.Space:
         return spaces.Box(low=0, high=np.inf, shape=self._config.shape, dtype=np.float32)
 
@@ -166,3 +171,21 @@ class CollisionHandler(SensorHandler):
         impulse = data.normal_impulse
         collision_intensity = np.sqrt(impulse.x**2 + impulse.y**2 + impulse.z**2)
         self._data = collision_intensity * np.ones(self._config.shape)
+        self._other = data.other_actor.type_id if data.other_actor is not None else ""
+
+    def get_observation(self, env_state: Dict) -> Tuple[Dict, Dict]:
+        # What was hit, for the Leaderboard's per-type collision penalties.
+        obs, _ = super().get_observation(env_state)
+        hit = self._data is not None and float(np.max(self._data)) > 0
+        other = self._other if hit else ""
+        vehicle, walker = other.startswith("vehicle."), other.startswith("walker.")
+        info = {
+            "collision_vehicle": float(vehicle),
+            "collision_walker": float(walker),
+            "collision_static": float(hit and not vehicle and not walker),
+        }
+        return obs, info
+
+    def destroy(self) -> None:
+        super().destroy()
+        self._other = ""

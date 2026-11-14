@@ -28,6 +28,15 @@ def cached_step_wise(func):
     return wrapper
 
 
+def weather_presets(names) -> List[str]:
+    """Check ``world.weather`` names against carla.WeatherParameters' presets."""
+    valid = sorted(n for n in dir(carla.WeatherParameters) if n[0].isupper())
+    unknown = [n for n in names if n not in valid]
+    if unknown:
+        raise ValueError(f"Unknown weather presets {unknown}; choose from {valid}")
+    return list(names)
+
+
 class WorldManager:
     """
     The class to manage the world in CARLA.
@@ -71,6 +80,9 @@ class WorldManager:
         self.frame = None  # id of the last simulation frame ticked
 
         self._ego_planner = None
+        # world.weather: presets sampled per episode; unset keeps the map's default.
+        self._weathers = weather_presets(self._config.weather) if "weather" in self._config else []
+        self.weather = None
 
     def on_reset(self, callback: Callable[[], None]) -> None:
         """
@@ -93,6 +105,11 @@ class WorldManager:
         self.actor_dict = {}
 
         self._set_synchronous_mode(False)
+
+        if self._weathers:
+            self.weather = str(np.random.choice(self._weathers))
+            self._world.set_weather(getattr(carla.WeatherParameters, self.weather))
+            print(f"[CARLA] Weather: {self.weather}")
 
         if self._on_reset is not None:
             self._on_reset()
@@ -283,6 +300,10 @@ class WorldManager:
         self._vehicle_manager._tm.ignore_lights_percentage(vehicle, 100)
         self._vehicle_manager._tm.ignore_vehicles_percentage(vehicle, 100)
         return vehicle
+
+    def set_route(self, vehicle: carla.Actor, route: List[str]) -> None:
+        """Junction choices ("Left", "Right", "Straight") for an autopilot vehicle."""
+        self._vehicle_manager._tm.set_route(vehicle, list(route))
 
     def destroy_actor(self, actor_id: int) -> None:
         """

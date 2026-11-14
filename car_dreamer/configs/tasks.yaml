@@ -149,7 +149,7 @@ carla_right_turn_hard:
   env.min_flow_dist: 6
   env.max_flow_dist: 8
 
-carla_right_turn_random:
+carla_right_turn_random: &carla_right_turn_random
   env:
     world:
       town: Town03
@@ -182,6 +182,22 @@ carla_right_turn_random:
     decoder.cnn_keys: "birdeye_wpt"
     decoder.cnn_kernels: [5, 5, 5, 6, 6]
     train.log_keys_video: [camera, birdeye_wpt]
+
+# carla_right_turn_random with carla_right_turn_hard's cross traffic on each
+# path: the flow that the turn merges into, 2 m before the junction, sent
+# straight on (the Traffic Manager's random turns left one path almost free).
+carla_right_turn_random_hard:
+  <<: *carla_right_turn_random
+  env.flow_spawn_points:
+    [
+      [-3.4, -151.2, 0.1, 90.0],
+      [20.2, -137.9, 0.5, 180.0],   # road rises here: z 0.1 is inside it
+      [-14.0, -135.1, 0.1, 0.0]
+    ]
+  env.flow_sink_dist: 60.0
+  env.flow_route: [Straight]
+  env.min_flow_dist: 6
+  env.max_flow_dist: 8
 
 carla_left_turn_simple: &carla_left_turn_simple
   env:

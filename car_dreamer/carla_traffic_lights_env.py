@@ -31,6 +31,7 @@ class CarlaTrafficLightsEnv(CarlaWptFixedEnv):
         )
         self.waypoints, self.planner_stats = self.ego_planner.run_step()
         self.num_completed = self.planner_stats["num_completed"]
+        self._start_route_progress()
 
         traffic_location = carla.Location(*self._config.traffic_locations)
         self.traffic_light = self.find_traffic_light_by_location(traffic_location)
