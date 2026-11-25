@@ -13,7 +13,8 @@ class CarlaRightTurnRandomEnv(CarlaWptFixedEnv):
     **Provided Tasks**: ``carla_right_turn_random``, ``carla_right_turn_random_hard``
 
     Besides the :class:`CarlaWptFixedEnv` parameters, ``lane_start_point`` and
-    ``ego_path`` are lists with one entry per path, and:
+    ``ego_path`` are lists with one entry per path (a start point may add a 5th
+    element, pitch, for spawning on a slope), and:
 
     * ``path_indices``: Optional; the paths sampled from, e.g. a train / eval split. Default: all.
     * ``flow_spawn_points``: Optional; one car-flow spawn point per path. Without it, no flow.
@@ -25,7 +26,8 @@ class CarlaRightTurnRandomEnv(CarlaWptFixedEnv):
         self.path_index = int(np.random.choice(indices))
         print(f"[CARLA] Path: {self.path_index}")
         self.ego_src = self._config.lane_start_point[self.path_index]
-        ego_transform = carla.Transform(carla.Location(*self.ego_src[:3]), carla.Rotation(yaw=self.ego_src[3]))
+        pitch = self.ego_src[4] if len(self.ego_src) > 4 else 0.0  # optional; ramps roll back without it
+        ego_transform = carla.Transform(carla.Location(*self.ego_src[:3]), carla.Rotation(pitch=pitch, yaw=self.ego_src[3]))
         self.ego = self._world.spawn_actor(transform=ego_transform)
         self.ego_path = self._config.ego_path[self.path_index]
         self.use_road_waypoints = self._config.use_road_waypoints

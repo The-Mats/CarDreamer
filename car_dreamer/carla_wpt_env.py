@@ -10,7 +10,7 @@ from .toolkit import BasePlanner, TTCCalculator, get_location_distance, get_vehi
 def route_vector(ego_xy, ego_yaw, waypoints, num_waypoints, stride, speed):
     """Every ``stride``-th upcoming waypoint in the ego frame (x forward, y
     right, metres), padded with the last one, then the ego speed: the target
-    points and speedometer that Bench2Drive / Leaderboard 2.0 agents receive.
+    points and speedometer that CARLA Leaderboard 2.0 agents receive.
     """
     yaw = np.deg2rad(ego_yaw)
     picked = list(waypoints)[stride - 1 :: stride][:num_waypoints] or list(waypoints)[-1:]
