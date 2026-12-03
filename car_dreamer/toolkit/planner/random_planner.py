@@ -16,19 +16,14 @@ class RandomPlanner(BasePlanner):
         pos = get_vehicle_pos(self._vehicle)
         orientation = get_vehicle_orientation(self._vehicle)
         self.add_waypoint((pos[0], pos[1], orientation))
+        # Chained from the road waypoint itself. Upstream re-projected (x, y) at z=0, which
+        # jumps to the road under a bridge or loops in place (an empty queue in Town05).
+        self._last_waypoint = self._map.get_waypoint(self._vehicle.get_location())
 
     def extend_route(self):
         while self.get_waypoint_num() < 100:
-            self._compute_next_waypoint()
-
-    def _compute_next_waypoint(self):
-        waypoints = self.get_all_waypoints()
-        last_waypoint = waypoints[-1]
-        last_waypoint = self._map.get_waypoint(carla.Location(last_waypoint[0], last_waypoint[1], 0), project_to_road=True)
-        next_waypoints = list(last_waypoint.next(self._sampling_radius))
-
-        if len(next_waypoints) == 0:
-            return
-        else:
-            next_waypoint = np.random.choice(next_waypoints)
-            self.add_waypoint(next_waypoint)
+            next_waypoints = list(self._last_waypoint.next(self._sampling_radius))
+            if not next_waypoints:
+                return  # dead end
+            self._last_waypoint = np.random.choice(next_waypoints)
+            self.add_waypoint(self._last_waypoint)
