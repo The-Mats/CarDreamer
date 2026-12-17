@@ -199,7 +199,7 @@ carla_right_turn_random_hard:
   env.min_flow_dist: 6
   env.max_flow_dist: 8
 
-# carla_right_turn_random_hard's traffic on 30 right turns at 15 Town03 junctions,
+# carla_right_turn_random_hard's traffic on 30 right turns at 16 Town03 junctions,
 # each merging into a lane fed by straight-through cross traffic (paths 0-2 are
 # carla_right_turn_random_hard's). Starts 20 m before the junction, ends 14 m
 # after it; ramp starts lifted. `path_indices` is the training split: junctions
@@ -402,7 +402,7 @@ carla_lane_merge:
 
 # carla_lane_merge's traffic on Town04's 5 on-ramp merges (6 paths; junction 1593's ramp
 # has two lanes), found from the map's junctions; path 0 is carla_lane_merge's route.
-# Starts 20 m before the junction, ends 10 m after it. Traffic is removed 100 m
+# Starts 20 m before the junction, ends 11 m (J1082: 10.2 m) after it. Traffic is removed 100 m
 # after its spawn (carla_lane_merge: y < 37.5). Junction 764 (path [1]) is held out.
 carla_lane_merge_multi:
   env:
